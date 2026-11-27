@@ -9,7 +9,7 @@ All notable changes are listed here. The format follows
 
 - `make guest` works again on a Mac without a cached kernel: Alpine removed
   the pinned `linux-virt-6.18.58-r0` from its mirrors (404). Pinned to
-  6.18.62-r0.
+  6.18.65-r0 (6.18.62-r0 is gone too).
 
 ## [0.2.7] - 2026-11-05
 
