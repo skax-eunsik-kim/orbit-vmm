@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- A crash record of a hang now holds the macOS crash report: macOS can take
+  minutes to write it, and the supervisor gave up after 15 s. It also records
+  what the Mac was doing when the guest stopped answering (memory pressure,
+  swap, load, the VMM's threads), to tell a starved VM from a guest bug.
+
 - `make guest` works again on a Mac without a cached kernel: Alpine removed
   the pinned `linux-virt-6.18.58-r0` from its mirrors (404). Pinned to
   6.18.62-r0.

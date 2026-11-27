@@ -343,7 +343,10 @@ Installing again leaves a running VM alone.
   restarting and tells you.
 - **Crash records:** each unexpected stop is kept in
   `~/.orbit/vmm/crashes/<time>/` (console log, macOS crash report, watchdog
-  log). The 10 newest are kept, and you get a macOS notification. Containers
+  log, and for a hang what the Mac was doing: memory pressure, swap, load and
+  the VMM's threads in `host.txt`). macOS can take minutes to write the crash
+  report; it is copied in once it appears. The 10 newest are kept, and you get
+  a macOS notification. Containers
   stop with the VM, so ones without a `restart:` policy have to be started
   again.
 - **On purpose:** `orbit down` (`vmm-up.sh --stop`) and a guest `poweroff`

@@ -4,7 +4,7 @@
 # install-watchdog.sh installed it); it is not meant to be run by hand.
 #
 #  - Hang detection: once the guest has answered, it is pinged over the control
-#    socket every 30 s. After 3 missed pings in a row the VMM gets SIGABRT
+#    socket every 30 s (ORBIT_PING_SECS). After 3 missed pings in a row the VMM gets SIGABRT
 #    (macOS writes a crash report with every thread's stack), then SIGKILL.
 #  - Disk guard: the data disk is a file on the Mac. Below ORBIT_WARN_FREE_GB
 #    (10) free on its volume, or ORBIT_VM_WARN_FREE_GB (10) on the data disk
@@ -15,7 +15,10 @@
 #    restarted.
 #  - New releases: update-check.sh runs while the VM is up and tells you once.
 #  - Every abnormal exit is recorded under <instance dir>/crashes/<time>/
-#    (console log, crash report, watchdog log). The 10 newest are kept.
+#    (console log, crash report, watchdog log, and for a hang what the Mac
+#    was doing: memory pressure, swap, load, the VMM's threads). The 10 newest
+#    are kept. macOS can take minutes to write the crash report, so a late one
+#    is copied in by the next run.
 #  - Exit status: 0 = stopped on purpose (guest powered off, `orbit down`, or
 #    nothing to do), so launchd leaves it alone. Anything else makes launchd
 #    restart it. More than 3 starts within 10 min stop the restarts.
@@ -119,8 +122,42 @@ G="${ORBIT_GUEST:-$HOME/.orbit/guest}"
   --cmdline "console=ttyAMA0 panic=-1 page_reporting.page_reporting_order=2 orbit.time=$(date +%s)" \
   > "$D/console.log" 2>&1 < /dev/null &
 P=$!
+STARTED=$(date '+%Y-%m-%dT%H:%M:%S')
 echo "$P" > "$D/vmm.pid"
 log "started VMM $P"
+
+rm -f "$D/hang-host.txt"
+
+# The crash report of the VMM a previous run aborted, once macOS has written it.
+# Matched by pid: other instances' VMMs write orbit-vmm*.ips too.
+collect_ips() {
+  local pid since dir ips
+  read -r pid since dir < "$D/.pending-ips" 2>/dev/null || return 0
+  # Written after that VMM started, so an old report of a reused pid doesn't match.
+  ips=$(find "$HOME/Library/Logs/DiagnosticReports" -name 'orbit-vmm*.ips' -newermt "$since" \
+    -exec grep -lE "\"pid\" : $pid([^0-9]|\$)" {} + 2>/dev/null | head -1)
+  if [ -n "$ips" ]; then
+    cp "$ips" "$dir/" 2>/dev/null && log "added the crash report of VMM $pid to $dir"
+    rm -f "$D/.pending-ips"
+  elif [ -n "$(find "$D/.pending-ips" -mmin +30 2>/dev/null)" ]; then
+    rm -f "$D/.pending-ips" # macOS didn't write one
+  fi
+}
+
+# What the Mac was doing when the guest stopped answering: starved of memory
+# or CPU, or not. Bounded: each command returns within seconds.
+host_snapshot() {
+  {
+    date '+%F %T'
+    memory_pressure | tail -1
+    sysctl vm.swapusage vm.loadavg
+    vm_stat
+    echo "-- VMM threads (two samples, 2 s apart)"
+    ps -M -p "$P"; sleep 2; ps -M -p "$P"
+    echo "-- busiest processes"
+    top -l 2 -n 10 -o cpu -stats pid,command,cpu,mem,state | tail -n 12
+  } > "$D/hang-host.txt" 2>&1
+}
 
 # Bounded in size and time (the guest is untrusted): never plain nc here.
 ctl() { "$VMM" --control "$D/control.sock" "$1" 2>/dev/null; }
@@ -157,7 +194,8 @@ watch() {
       update_at=$(date +%s)
       "$HERE/update-check.sh" &
     fi
-    sleep 30
+    sleep "${ORBIT_PING_SECS:-30}"
+    collect_ips
     gb=$(free_gb)
     if [ "$gb" -lt "$STOP_GB" ]; then
       log "Mac disk has ${gb} GB free (< ${STOP_GB}); shutting the guest down"
@@ -192,6 +230,7 @@ watch() {
     log "guest did not answer ping ($misses/3)"
     if [ $misses -ge 3 ]; then
       log "guest hung; aborting VMM $P for a crash report"
+      host_snapshot
       kill -ABRT "$P" 2>/dev/null; sleep 10; kill -KILL "$P" 2>/dev/null
       return
     fi
@@ -205,7 +244,6 @@ while :; do
   wait "$P"; rc=$?
   kill -0 "$P" 2>/dev/null || break
 done
-touch "$D/.exited"   # this run's crash report is the one written after this
 kill "$W" 2>/dev/null; wait "$W" 2>/dev/null
 
 if [ $stopping = 1 ] || [ $rc = 0 ]; then
@@ -222,11 +260,14 @@ C="$D/crashes/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$C"
 cp "$D/console.log" "$C/console.log" 2>/dev/null
 tail -n 50 "$WLOG" > "$C/watchdog.log" 2>/dev/null
-# macOS writes the crash report (.ips) a few seconds after the process dies.
+[ -f "$D/hang-host.txt" ] && mv -f "$D/hang-host.txt" "$C/host.txt"
+# macOS writes the crash report (.ips) seconds to minutes after the process
+# dies. Wait a little; a later one is left for the next run (collect_ips).
 if [ "$rc" -gt 128 ]; then
+  echo "$P $STARTED $C" > "$D/.pending-ips"
   for _ in $(seq 1 30); do
-    ips=$(find "$HOME/Library/Logs/DiagnosticReports" -name 'orbit-vmm*.ips' -newer "$D/.exited" 2>/dev/null | head -1)
-    [ -n "$ips" ] && { cp "$ips" "$C/"; break; }
+    collect_ips
+    [ -f "$D/.pending-ips" ] || break
     sleep 0.5
   done
 fi

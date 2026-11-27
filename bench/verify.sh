@@ -172,6 +172,25 @@ size2=$("${GUEST[@]}" df -m /data | awk 'NR == 2 { print $2 }')
 [ "$size2" = "$size" ] && result PASS "data disk never shrinks" || result FAIL "data disk went from $size to $size2 MiB"
 
 enough_memory
+
+# A hung guest: its control agent stops answering pings. The crash record
+# says what the Mac was doing, and gets the crash report even when macOS
+# writes it minutes later (the next run copies it in).
+stop
+ORBIT_PING_SECS=5 up
+"${GUEST[@]}" sh -c 'kill -STOP $(pgrep -f VSOCK-LISTEN:1025)'
+for _ in $(seq 1 60); do [ "$(logged 'unexpected stop')" = 0 ] || break; sleep 2; done
+crash=$(find "$D/crashes" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)
+if [ "$(logged 'guest hung')" = 0 ] || [ -z "$crash" ]; then result FAIL "hang: not detected"
+elif grep -q 'memory free percentage' "$crash/host.txt" && grep -q 'VMM threads' "$crash/host.txt"; then
+  result PASS "hang: the record says what the Mac was doing"
+else result FAIL "hang: no Mac state in the record"; fi
+ORBIT_PING_SECS=5 up
+for _ in $(seq 1 120); do ls "$crash"/*.ips >/dev/null 2>&1 && break; sleep 5; done
+ls "$crash"/*.ips >/dev/null 2>&1 && result PASS "hang: crash report in the record" ||
+  result FAIL "hang: no crash report in the record after 10 min"
+
+enough_memory
 [ "$failed" = 0 ] && say "== verify: pass" || say "== verify: FAIL"
 echo "paste into the PR: $OUT"
 exit "$failed"
