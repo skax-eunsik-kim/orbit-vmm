@@ -83,7 +83,7 @@ k8s() {
   export DOCKER_HOST="unix://$D/docker.sock"
   case $cmd in
     up)
-      if kind get clusters 2>/dev/null | grep -qx "$name"; then echo "cluster $name exists; kubectl --context kind-$name"; return; fi
+      if grep -qx "$name" <<< "$(kind get clusters 2>/dev/null)"; then echo "cluster $name exists; kubectl --context kind-$name"; return; fi
       local cfg
       cfg=$(mktemp)
       # Guest paths: the node container is created by the guest's dockerd.
