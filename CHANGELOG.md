@@ -5,6 +5,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-21
+
 ### Fixed
 
 - A container can create a file that was just deleted on the Mac. Within a
