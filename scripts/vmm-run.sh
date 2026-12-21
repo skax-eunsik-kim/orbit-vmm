@@ -122,7 +122,7 @@ G="${ORBIT_GUEST:-$HOME/.orbit/guest}"
   --cmdline "console=ttyAMA0 panic=-1 page_reporting.page_reporting_order=2 orbit.time=$(date +%s)" \
   > "$D/console.log" 2>&1 < /dev/null &
 P=$!
-STARTED=$(date '+%Y-%m-%dT%H:%M:%S')
+STARTED=$(date '+%F %T') # find -newermt doesn't take a T in between
 echo "$P" > "$D/vmm.pid"
 log "started VMM $P"
 
@@ -131,10 +131,10 @@ rm -f "$D/hang-host.txt"
 # The crash report of the VMM a previous run aborted, once macOS has written it.
 # Matched by pid: other instances' VMMs write orbit-vmm*.ips too.
 collect_ips() {
-  local pid since dir ips
-  read -r pid since dir < "$D/.pending-ips" 2>/dev/null || return 0
+  local pid day time dir ips
+  read -r pid day time dir < "$D/.pending-ips" 2>/dev/null || return 0
   # Written after that VMM started, so an old report of a reused pid doesn't match.
-  ips=$(find "$HOME/Library/Logs/DiagnosticReports" -name 'orbit-vmm*.ips' -newermt "$since" \
+  ips=$(find "$HOME/Library/Logs/DiagnosticReports" -name 'orbit-vmm*.ips' -newermt "$day $time" \
     -exec grep -lE "\"pid\" : $pid([^0-9]|\$)" {} + 2>/dev/null | head -1)
   if [ -n "$ips" ]; then
     cp "$ips" "$dir/" 2>/dev/null && log "added the crash report of VMM $pid to $dir"

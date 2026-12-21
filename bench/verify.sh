@@ -14,7 +14,9 @@ X="$HOME/.orbit-$INST"
 D="$HOME/.orbit/vmm-$INST"
 MIN_FREE=${ORBIT_VERIFY_MIN_FREE:-25}
 OUT="$ROOT/bench/devflow/results-verify-summary.txt"
-export ORBIT_INSTANCE=$INST ORBIT_GUEST="$X/guest" ORBIT_MEM_MIB=4096 ORBIT_CPUS=4 ORBIT_DISK_GB=20 ORBIT_VM_WARN_FREE_GB=1 ORBIT_NOTIFY=0
+export ORBIT_INSTANCE=$INST ORBIT_GUEST="$X/guest" ORBIT_MEM_MIB=4096 ORBIT_CPUS=4 ORBIT_DISK_GB=20 ORBIT_WARN_FREE_GB=1 ORBIT_VM_WARN_FREE_GB=1 ORBIT_NOTIFY=0
+# (Both warning levels at 1 GB: a Mac that is low already would clean up on its
+# own in the middle of the checks.)
 export DOCKER_HOST="unix://$D/docker.sock"
 GUEST=(docker run --rm -i --privileged --pid=host alpine:3.22 nsenter -t 1 -m --)
 failed=0
@@ -178,7 +180,7 @@ enough_memory
 # writes it minutes later (the next run copies it in).
 stop
 ORBIT_PING_SECS=5 up
-"${GUEST[@]}" sh -c 'kill -STOP $(pgrep -f VSOCK-LISTEN:1025)'
+"${GUEST[@]}" sh -c 'kill -STOP $(pgrep -f "^/usr/bin/socat VSOCK-LISTEN:1025")'
 for _ in $(seq 1 60); do [ "$(logged 'unexpected stop')" = 0 ] || break; sleep 2; done
 crash=$(find "$D/crashes" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)
 if [ "$(logged 'guest hung')" = 0 ] || [ -z "$crash" ]; then result FAIL "hang: not detected"
