@@ -174,8 +174,11 @@ VMs can't share one disk.
 (sha256-verified) and builds an initramfs from them plus `guest/`. The
 packages the first boot installs (Docker, qemu, …) are not pinned: they come
 from Alpine's repositories at that time. Alpine
-removes old package versions, so the weekly `guest-pins` workflow checks that
-both pinned downloads still exist.
+removes old package versions within weeks. When the pinned kernel is gone,
+`fetch-guest.sh` takes the newest one of the same series (6.18.x) instead, if
+Alpine's signature on it checks out against the keys in the pinned minirootfs.
+The weekly `guest-pins` workflow checks that both pinned downloads still exist
+and opens an issue when one doesn't.
 
 - **First boot:** installs Docker and friends onto the data disk, then takes a
   read-only root snapshot. Docker comes from Alpine v3.23 (29.5): 29.8 rebuilt

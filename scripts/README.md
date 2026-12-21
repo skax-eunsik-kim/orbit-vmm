@@ -8,6 +8,7 @@ write to a checkout in a shared directory.
 | Script | Run by | What it does |
 |---|---|---|
 | [`fetch-guest.sh`](fetch-guest.sh) | `make guest` | Downloads the pinned Alpine kernel and minirootfs (sha256-checked) and builds `~/.orbit/guest`. `ORBIT_HOST_CA=0` leaves out the Mac's extra root certificates. |
+| [`alpine-pkg.py`](alpine-pkg.py) | `fetch-guest.sh` | When the pinned kernel is gone from Alpine: finds the newest of the same series and checks Alpine's signature on it. Tested by `alpine-pkg-test.sh` (`make test`). |
 | [`extract-image.py`](extract-image.py) | `fetch-guest.sh` | Extracts the uncompressed arm64 kernel `Image` from Alpine's `vmlinuz`. |
 | [`export-host-ca.py`](export-host-ca.py) | `fetch-guest.sh` | Prints the roots this Mac trusts for TLS beyond Apple's set (usually a company TLS-inspection CA). |
 | [`install.sh`](install.sh) | `make install` | Copies the VMM and these scripts to `~/.orbit/bin`, writes `VERSION` (version and repository), installs the watchdog (`ORBIT_WATCHDOG=0` skips it). Warns when the checkout is in a shared directory. |

@@ -14,7 +14,9 @@ X="$HOME/.orbit-$INST"
 D="$HOME/.orbit/vmm-$INST"
 MIN_FREE=${ORBIT_VERIFY_MIN_FREE:-25}
 OUT="$ROOT/bench/devflow/results-verify-summary.txt"
-export ORBIT_INSTANCE=$INST ORBIT_GUEST="$X/guest" ORBIT_MEM_MIB=4096 ORBIT_CPUS=4 ORBIT_DISK_GB=20 ORBIT_VM_WARN_FREE_GB=1 ORBIT_NOTIFY=0
+export ORBIT_INSTANCE=$INST ORBIT_GUEST="$X/guest" ORBIT_MEM_MIB=4096 ORBIT_CPUS=4 ORBIT_DISK_GB=20 ORBIT_WARN_FREE_GB=1 ORBIT_VM_WARN_FREE_GB=1 ORBIT_NOTIFY=0
+# (Both warning levels at 1 GB: a Mac that is low already would clean up on its
+# own in the middle of the checks.)
 export DOCKER_HOST="unix://$D/docker.sock"
 GUEST=(docker run --rm -i --privileged --pid=host alpine:3.22 nsenter -t 1 -m --)
 failed=0
@@ -42,9 +44,13 @@ now=$(free_pct)
 guard=
 cleanup() {
   [ -z "$guard" ] || kill "$guard" 2>/dev/null
-  local sup
+  local sup vm
   sup=$(cat "$D/run.pid" 2>/dev/null)
+  vm=$(cat "$D/vmm.pid" 2>/dev/null)
   [ ! -x "$X/bin/vmm-up.sh" ] || stop
+  # A guest that hangs ignores the shutdown. Left running, it would write into
+  # the next run's records.
+  case "$(ps -o command= -p "${vm:-0}" 2>/dev/null)" in "$X/bin/orbit-vmm "*) kill -KILL "$vm" ;; esac
   # After Ctrl-C it may still be writing a crash record there.
   for _ in $(seq 1 60); do [ -n "$sup" ] && kill -0 "$sup" 2>/dev/null || break; sleep 0.5; done
   rm -rf "$X" "$D"
@@ -170,6 +176,26 @@ stop
 ORBIT_DISK_GB=25 up
 size2=$("${GUEST[@]}" df -m /data | awk 'NR == 2 { print $2 }')
 [ "$size2" = "$size" ] && result PASS "data disk never shrinks" || result FAIL "data disk went from $size to $size2 MiB"
+
+enough_memory
+
+# A hung guest: its control agent stops answering pings. The crash record
+# says what the Mac was doing, and gets the crash report even when macOS
+# writes it minutes later (the next run copies it in).
+stop
+ORBIT_PING_SECS=5 up
+sleep 10 # hangs count from the supervisor's first answered ping, tried every 5 s
+"${GUEST[@]}" sh -c 'kill -STOP $(pgrep -f "^/usr/bin/socat VSOCK-LISTEN:1025")'
+for _ in $(seq 1 60); do [ "$(logged 'unexpected stop')" = 0 ] || break; sleep 2; done
+crash=$(find "$D/crashes" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)
+if [ "$(logged 'guest hung')" = 0 ] || [ -z "$crash" ]; then result FAIL "hang: not detected"
+elif grep -q 'memory free percentage' "$crash/host.txt" && grep -q 'VMM threads' "$crash/host.txt"; then
+  result PASS "hang: the record says what the Mac was doing"
+else result FAIL "hang: no Mac state in the record"; fi
+ORBIT_PING_SECS=5 up
+for _ in $(seq 1 120); do ls "$crash"/*.ips >/dev/null 2>&1 && break; sleep 5; done
+ls "$crash"/*.ips >/dev/null 2>&1 && result PASS "hang: crash report in the record" ||
+  result FAIL "hang: no crash report in the record after 10 min"
 
 enough_memory
 [ "$failed" = 0 ] && say "== verify: pass" || say "== verify: FAIL"
