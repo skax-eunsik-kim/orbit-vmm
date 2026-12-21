@@ -44,9 +44,13 @@ now=$(free_pct)
 guard=
 cleanup() {
   [ -z "$guard" ] || kill "$guard" 2>/dev/null
-  local sup
+  local sup vm
   sup=$(cat "$D/run.pid" 2>/dev/null)
+  vm=$(cat "$D/vmm.pid" 2>/dev/null)
   [ ! -x "$X/bin/vmm-up.sh" ] || stop
+  # A guest that hangs ignores the shutdown. Left running, it would write into
+  # the next run's records.
+  case "$(ps -o command= -p "${vm:-0}" 2>/dev/null)" in "$X/bin/orbit-vmm "*) kill -KILL "$vm" ;; esac
   # After Ctrl-C it may still be writing a crash record there.
   for _ in $(seq 1 60); do [ -n "$sup" ] && kill -0 "$sup" 2>/dev/null || break; sleep 0.5; done
   rm -rf "$X" "$D"
