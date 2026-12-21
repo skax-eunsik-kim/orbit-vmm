@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- A crash record of a hang now holds the macOS crash report: macOS can take
+  minutes to write it, and the supervisor gave up after 15 s. It also records
+  what the Mac was doing when the guest stopped answering (memory pressure,
+  swap, load, the VMM's threads), to tell a starved VM from a guest bug.
+
 - Installing and `orbit update` work again on a Mac without a cached kernel, and
   keep working: Alpine removes old kernels within weeks, and v0.2.7's
   (6.18.58-r0) is gone, so its guest build stopped at a 404. The pin is now
