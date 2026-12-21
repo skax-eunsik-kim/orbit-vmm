@@ -2,7 +2,8 @@ name: Guest pins
 
 # Alpine drops old package versions from its mirrors, and then `make guest`
 # fails for anyone without a cached copy (linux-virt 6.18.56-r0 vanished this
-# way). This checks weekly, and on changes to the pins, that both pinned
+# way; fetch-guest.sh now falls back to a newer kernel, but an untested one).
+# This checks weekly, and on changes to the pins, that both pinned
 # downloads still exist, so the pin gets bumped before users hit it.
 on:
   schedule:
@@ -13,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   pins:
@@ -28,3 +30,15 @@ jobs:
             if curl -fsIL --retry 3 "$url" >/dev/null; then echo "ok  $url"
             else echo "::error::gone: $url (bump the pin in scripts/fetch-guest.sh)"; exit 1; fi
           done
+      # A red scheduled run went unnoticed for weeks; an issue doesn't.
+      - name: Open an issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="Guest pins: a pinned Alpine download is gone"
+          open=$(gh issue list --state open --search "in:title \"$title\"" --json number -q length)
+          [ "$open" = 0 ] || exit 0
+          gh issue create --title "$title" \
+            --body "New installs fall back to an untested kernel or fail. Bump the pin in scripts/fetch-guest.sh. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
