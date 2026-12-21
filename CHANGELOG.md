@@ -12,9 +12,11 @@ All notable changes are listed here. The format follows
   what the Mac was doing when the guest stopped answering (memory pressure,
   swap, load, the VMM's threads), to tell a starved VM from a guest bug.
 
-- `make guest` works again on a Mac without a cached kernel: Alpine removed
-  the pinned `linux-virt-6.18.58-r0` from its mirrors (404). Pinned to
-  6.18.65-r0 (6.18.62-r0 is gone too).
+- Installing and `orbit update` work again on a Mac without a cached kernel, and
+  keep working: Alpine removes old kernels within weeks, and v0.2.7's
+  (6.18.58-r0) is gone, so its guest build stopped at a 404. The pin is now
+  6.18.69-r0, and once that one is gone too, the newest 6.18.x kernel is used if
+  Alpine's signature on it is valid.
 
 ## [0.2.7] - 2026-11-05
 
