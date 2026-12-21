@@ -79,7 +79,9 @@ ORBIT_INSTANCE=x $HOME/.orbit-x/bin/vmm-up.sh --stop; rm -rf ~/.orbit-x ~/.orbit
 - **BuildKit.** It runs `runc run --keep`, then removes the bundle and rootfs
   before `runc delete`, so OCI `poststop` hooks are too late to touch the rootfs.
 - **Alpine pins.** `scripts/fetch-guest.sh` pins the minirootfs and
-  `linux-virt` with sha256. When the weekly `guest-pins` workflow fails, bump
+  `linux-virt` with sha256. Once the pinned kernel is gone, installs fall back
+  to the newest of the same series (signature-checked), which nobody tested with
+  the release. When the weekly `guest-pins` workflow fails (it opens an issue), bump
   the pin: read the version from `APKINDEX`, download the file, record its sha256.
 - **macOS memory numbers.** Activity Monitor shows `phys_footprint`, which
   counts compressed guest memory. Check with `ORBIT_MEMDUMP` +

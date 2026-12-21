@@ -15,8 +15,8 @@ ARCH=aarch64
 BRANCH=v3.24
 MINIROOT=alpine-minirootfs-3.24.2-aarch64.tar.gz
 MINIROOT_SHA256=9bf70a7f18ea44094cbb5f70c58f9af129c8214745743db0e68e5502cc2ce773
-KVER=6.18.65-r0
-KAPK_SHA256=21bc1217671a2b450f3f8703fe76c8ffacc2cc7f93423cbe232f20cf1a0cbe6a
+KVER=6.18.69-r0
+KAPK_SHA256=3f6a4b6b7c00ec1ea803321fbbe41cca5745107b59f2d3c637fc9fbdadc6d9c8
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -35,7 +35,29 @@ fetch() { # fetch <url> <cache name> <sha256> <work name>
   cp "$CACHE/$2" "$WORK/dl/$4"
 }
 fetch "$MIRROR/$BRANCH/releases/$ARCH/$MINIROOT" "$MINIROOT" "$MINIROOT_SHA256" minirootfs.tar.gz
-fetch "$MIRROR/$BRANCH/main/$ARCH/linux-virt-$KVER.apk" "linux-virt-$KVER.apk" "$KAPK_SHA256" linux-virt.apk
+# Alpine keeps only the newest build of a package, so the pinned kernel is gone
+# (404) weeks after a release. Then take the newest one of the same series,
+# checked against Alpine's signature with the keys in the minirootfs above.
+# Any other failure (offline, wrong checksum) is an error, not a reason to switch.
+PKGS="$MIRROR/$BRANCH/main/$ARCH"
+if [[ ! -s "$CACHE/linux-virt-$KVER.apk" ]] &&
+  [ "$(curl -sIL -o /dev/null -w '%{http_code}' "$PKGS/linux-virt-$KVER.apk")" = 404 ]; then
+  curl -fsSL -o "$WORK/dl/APKINDEX.tar.gz" "$PKGS/APKINDEX.tar.gz"
+  new=$(python3 -I "$ROOT/scripts/alpine-pkg.py" newest "$WORK/dl/APKINDEX.tar.gz" linux-virt "${KVER%.*}.")
+  echo "==> linux-virt $KVER is gone from Alpine; using $new (signature-checked, not tested with this release)"
+  KVER=$new
+  [[ -s "$CACHE/linux-virt-$KVER.apk" ]] || {
+    curl -fL# -o "$CACHE/linux-virt-$KVER.apk.part" "$PKGS/linux-virt-$KVER.apk"
+    mv "$CACHE/linux-virt-$KVER.apk.part" "$CACHE/linux-virt-$KVER.apk"
+  }
+  mkdir "$WORK/keys"
+  tar xzf "$WORK/dl/minirootfs.tar.gz" -C "$WORK/keys" --strip-components 4 './etc/apk/keys/*'
+  python3 -I "$ROOT/scripts/alpine-pkg.py" verify "$CACHE/linux-virt-$KVER.apk" "$WORK/keys" linux-virt "$KVER" ||
+    { rm -f "$CACHE/linux-virt-$KVER.apk"; exit 1; }
+  cp "$CACHE/linux-virt-$KVER.apk" "$WORK/dl/linux-virt.apk"
+else
+  fetch "$PKGS/linux-virt-$KVER.apk" "linux-virt-$KVER.apk" "$KAPK_SHA256" linux-virt.apk
+fi
 
 echo "==> extracting kernel"
 tar xzf "$WORK/dl/linux-virt.apk" -C "$WORK" boot/vmlinuz-virt 2>/dev/null
