@@ -180,6 +180,7 @@ enough_memory
 # writes it minutes later (the next run copies it in).
 stop
 ORBIT_PING_SECS=5 up
+sleep 10 # hangs count from the supervisor's first answered ping, tried every 5 s
 "${GUEST[@]}" sh -c 'kill -STOP $(pgrep -f "^/usr/bin/socat VSOCK-LISTEN:1025")'
 for _ in $(seq 1 60); do [ "$(logged 'unexpected stop')" = 0 ] || break; sleep 2; done
 crash=$(find "$D/crashes" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)
